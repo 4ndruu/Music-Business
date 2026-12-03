@@ -1,0 +1,16 @@
+# Solo se publica el sitio: index.html, css/, js/ y assets/
+# Todo lo de abajo es interno y no se sube a GitHub.
+
+# Configuración y herramientas de Claude (incluye el servidor local serve.mjs)
+.claude/
+
+# Borradores, capturas y notas de diseño
+.impeccable/
+PRODUCT.md
+DESIGN.md
+skills-lock.json
+
+# Archivos del sistema
+Thumbs.db
+desktop.ini
+.DS_Store
