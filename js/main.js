@@ -205,59 +205,27 @@
       }
       uncue();
       const title = frame.getAttribute("aria-label").replace("Reproducir: ", "");
-      frame.replaceWith(createPlayer(id, title, poster.style.backgroundImage));
+      frame.replaceWith(createPlayer(id, title));
     });
   });
 
-  /* ---------- Reproductor: video limpio y controles propios que se esconden ---------- */
+  /* ---------- Reproductor de YouTube con sus controles normales ---------- */
   const players = [];
-  const ICONS = {
-    play: '<path d="M8 5.5v13l11-6.5z"/>',
-    pause: '<path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/>',
-    sound: '<path d="M3.5 9.5H7L11.5 5.5v13L7 14.5H3.5z"/><path class="stroke" d="M15 9a4.2 4.2 0 0 1 0 6M17.8 6.3a8 8 0 0 1 0 11.4"/>',
-    muted: '<path d="M3.5 9.5H7L11.5 5.5v13L7 14.5H3.5z"/><path class="stroke" d="M15.5 9.5l5 5M20.5 9.5l-5 5"/>',
-  };
-  const svg = (name) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
-  const clock = (sec) => {
-    const s = Math.max(0, Math.floor(sec || 0));
-    return `${pad(Math.floor(s / 60))}:${pad(s % 60)}`;
-  };
-  const escapeAttr = (t) => t.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
   const send = (p, msg) => p.iframe.contentWindow?.postMessage(JSON.stringify(msg), "*");
   const cmd = (p, func, args = []) => send(p, { event: "command", func, args });
+  const escapeAttr = (t) => t.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 
-  function createPlayer(id, title, posterImage) {
+  function createPlayer(id, title) {
     const params = new URLSearchParams({
-      autoplay: "1", controls: "0", rel: "0", enablejsapi: "1", playsinline: "1",
-      disablekb: "1", iv_load_policy: "3", fs: "0", cc_load_policy: "0",
+      autoplay: "1", rel: "0", enablejsapi: "1", playsinline: "1", iv_load_policy: "3", cc_load_policy: "0",
     });
     if (location.origin && location.origin !== "null") params.set("origin", location.origin);
-    const t = escapeAttr(title);
 
     const holder = document.createElement("div");
-    holder.className = "clip__frame player is-paused";
-    holder.innerHTML = `
-      <iframe src="https://www.youtube-nocookie.com/embed/${id}?${params}" title="${t}" allow="autoplay; encrypted-media; picture-in-picture" tabindex="-1"></iframe>
-      <button class="player__shield" type="button" aria-label="Reproducir o pausar: ${t}"></button>
-      <span class="player__poster" aria-hidden="true"><span class="clip__play">${svg("play")}</span></span>
-      <div class="player__bar">
-        <button class="player__btn" type="button" data-act="toggle" aria-label="Reproducir">${svg("play")}</button>
-        <span class="player__time">00:00 / 00:00</span>
-        <input class="player__seek" type="range" min="0" max="1000" step="1" value="0" aria-label="Posición del video">
-        <button class="player__btn" type="button" data-act="mute" aria-label="Silenciar">${svg("sound")}</button>
-      </div>`;
-    holder.querySelector(".player__poster").style.backgroundImage = posterImage;
+    holder.className = "clip__frame";
+    holder.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${id}?${params}" title="${escapeAttr(title)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>`;
 
-    const p = {
-      holder, iframe: holder.querySelector("iframe"),
-      state: -1, time: 0, duration: 0, muted: false, seeking: false, heard: false, hideTimer: 0,
-      ui: {
-        toggle: holder.querySelector('[data-act="toggle"]'),
-        mute: holder.querySelector('[data-act="mute"]'),
-        time: holder.querySelector(".player__time"),
-        seek: holder.querySelector(".player__seek"),
-      },
-    };
+    const p = { holder, iframe: holder.querySelector("iframe"), state: -1, heard: false };
     players.push(p);
 
     // Pedirle al reproductor que informe su estado (reintenta hasta que conteste)
@@ -271,115 +239,23 @@
       ask();
     });
 
-    // Controles: aparecen al mover el mouse o tocar, desaparecen al salir o tras 2 s quieto
-    const showUi = () => {
-      holder.classList.add("show-ui");
-      clearTimeout(p.hideTimer);
-      p.hideTimer = setTimeout(() => holder.classList.remove("show-ui"), 2000);
-    };
-    const hideUi = () => { clearTimeout(p.hideTimer); holder.classList.remove("show-ui"); };
-    holder.addEventListener("pointermove", (e) => { if (e.pointerType === "mouse") showUi(); });
-    holder.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") hideUi(); });
-
-    let lastPointer = "mouse";
-    const shield = holder.querySelector(".player__shield");
-    shield.addEventListener("pointerdown", (e) => { lastPointer = e.pointerType; });
-    shield.addEventListener("click", () => {
-      // En pantallas táctiles, el primer toque solo muestra los controles
-      if (lastPointer !== "mouse" && isPlaying(p) && !holder.classList.contains("show-ui")) { showUi(); return; }
-      toggle(p);
-      if (lastPointer !== "mouse") showUi();
-    });
-    p.ui.toggle.addEventListener("click", () => { toggle(p); showUi(); });
-    p.ui.mute.addEventListener("click", () => {
-      p.muted = !p.muted;
-      cmd(p, p.muted ? "mute" : "unMute");
-      render(p); showUi();
-    });
-    p.ui.seek.addEventListener("input", () => {
-      p.seeking = true;
-      p.time = (p.ui.seek.value / 1000) * p.duration;
-      render(p); showUi();
-    });
-    p.ui.seek.addEventListener("change", () => {
-      cmd(p, "seekTo", [p.time, true]);
-      p.seeking = false;
-    });
-
     pauseAllExcept(p);
-    render(p);
     return holder;
   }
-
-  const isPlaying = (p) => p.state === 1 || p.state === 3;
 
   // YouTube puede activar subtítulos solo (por la preferencia del visitante): los apagamos.
   function noCaptions(p) {
     cmd(p, "unloadModule", ["captions"]);
     cmd(p, "unloadModule", ["cc"]);
-    cmd(p, "setOption", ["captions", "track", {}]);
   }
 
-  // En celulares, YouTube muestra su título y logo unos segundos al arrancar o reanudar:
-  // los tapamos con la miniatura y una línea de carga hasta que se van.
-  const touchUi = window.matchMedia("(hover: none) and (pointer: coarse)").matches;
-  const WARM_MS = 3500;
-  function warm(p) {
-    if (!touchUi) return;
-    p.holder.classList.remove("is-warming");
-    void p.holder.offsetWidth; // reinicia la línea de carga
-    p.holder.classList.add("is-warming");
-    clearTimeout(p.warmTimer);
-    p.warmTimer = setTimeout(() => p.holder.classList.remove("is-warming"), WARM_MS);
-  }
-  function cool(p) {
-    clearTimeout(p.warmTimer);
-    p.holder.classList.remove("is-warming");
-  }
-
-  function toggle(p) {
-    if (isPlaying(p)) { cmd(p, "pauseVideo"); p.state = 2; }
-    else { pauseAllExcept(p); cmd(p, "playVideo"); p.state = 1; warm(p); }
-    render(p);
-  }
-
+  // Un solo video sonando a la vez
   function pauseAllExcept(active) {
     players.forEach((p) => {
-      if (p === active || !p.holder.isConnected || !isPlaying(p)) return;
-      cmd(p, "pauseVideo");
-      p.state = 2;
-      render(p);
+      if (p === active || !p.holder.isConnected) return;
+      if (p.state === 1 || p.state === 3) cmd(p, "pauseVideo");
     });
   }
-
-  function render(p) {
-    const playing = isPlaying(p);
-    p.holder.classList.toggle("is-paused", !playing);
-    p.holder.classList.toggle("is-playing", playing);
-    const icon = playing ? "pause" : "play";
-    if (p.ui.toggle.dataset.icon !== icon) { p.ui.toggle.innerHTML = svg(icon); p.ui.toggle.dataset.icon = icon; }
-    p.ui.toggle.setAttribute("aria-label", playing ? "Pausar" : "Reproducir");
-    const vol = p.muted ? "muted" : "sound";
-    if (p.ui.mute.dataset.icon !== vol) { p.ui.mute.innerHTML = svg(vol); p.ui.mute.dataset.icon = vol; }
-    p.ui.mute.setAttribute("aria-label", p.muted ? "Activar sonido" : "Silenciar");
-    p.ui.time.textContent = `${clock(p.time)} / ${clock(p.duration)}`;
-    const ratio = p.duration ? Math.min(1, p.time / p.duration) : 0;
-    if (!p.seeking) p.ui.seek.value = Math.round(ratio * 1000);
-    p.ui.seek.style.setProperty("--p", `${ratio * 100}%`);
-  }
-
-  // El tiempo avanza suave entre los avisos del reproductor
-  let lastTick = performance.now();
-  setInterval(() => {
-    const now = performance.now();
-    const dt = (now - lastTick) / 1000;
-    lastTick = now;
-    players.forEach((p) => {
-      if (p.state !== 1 || p.seeking || !p.holder.isConnected) return;
-      p.time = Math.min(p.duration || Infinity, p.time + dt);
-      render(p);
-    });
-  }, 250);
 
   window.addEventListener("message", (e) => {
     let host = "";
@@ -394,20 +270,11 @@
 
     let state;
     if (data?.event === "onStateChange") state = data.info;
-    const info = data?.info && typeof data.info === "object" ? data.info : null;
-    if (info) {
-      if (typeof info.playerState === "number") state = info.playerState;
-      if (typeof info.currentTime === "number" && !p.seeking) p.time = info.currentTime;
-      if (typeof info.duration === "number" && info.duration > 0) p.duration = info.duration;
-      if (typeof info.muted === "boolean") p.muted = info.muted;
-    }
+    else if (data?.info && typeof data.info.playerState === "number") state = data.info.playerState;
     if (typeof state === "number" && state !== p.state) {
       p.state = state;
-      if (state === 1) { pauseAllExcept(p); warm(p); noCaptions(p); } // un solo video sonando a la vez
-      if (state === 2 || state === 0) cool(p);
-      if (state === 0) p.time = p.duration; // terminó
+      if (state === 1) { pauseAllExcept(p); noCaptions(p); }
     }
-    render(p);
   });
 
   /* ---------- Servicios: mensaje listo para pegar en Instagram ----------
