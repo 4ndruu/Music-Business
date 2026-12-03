@@ -229,7 +229,7 @@
   function createPlayer(id, title, posterImage) {
     const params = new URLSearchParams({
       autoplay: "1", controls: "0", rel: "0", enablejsapi: "1", playsinline: "1",
-      disablekb: "1", iv_load_policy: "3", fs: "0",
+      disablekb: "1", iv_load_policy: "3", fs: "0", cc_load_policy: "0",
     });
     if (location.origin && location.origin !== "null") params.set("origin", location.origin);
     const t = escapeAttr(title);
@@ -313,6 +313,13 @@
 
   const isPlaying = (p) => p.state === 1 || p.state === 3;
 
+  // YouTube puede activar subtítulos solo (por la preferencia del visitante): los apagamos.
+  function noCaptions(p) {
+    cmd(p, "unloadModule", ["captions"]);
+    cmd(p, "unloadModule", ["cc"]);
+    cmd(p, "setOption", ["captions", "track", {}]);
+  }
+
   // En celulares, YouTube muestra su título y logo unos segundos al arrancar o reanudar:
   // los tapamos con la miniatura y una línea de carga hasta que se van.
   const touchUi = window.matchMedia("(hover: none) and (pointer: coarse)").matches;
@@ -382,6 +389,7 @@
     if (!p) return;
     let data;
     try { data = typeof e.data === "string" ? JSON.parse(e.data) : e.data; } catch { return; }
+    if (!p.heard) noCaptions(p);
     p.heard = true;
 
     let state;
@@ -395,7 +403,7 @@
     }
     if (typeof state === "number" && state !== p.state) {
       p.state = state;
-      if (state === 1) { pauseAllExcept(p); warm(p); } // un solo video sonando a la vez
+      if (state === 1) { pauseAllExcept(p); warm(p); noCaptions(p); } // un solo video sonando a la vez
       if (state === 2 || state === 0) cool(p);
       if (state === 0) p.time = p.duration; // terminó
     }
